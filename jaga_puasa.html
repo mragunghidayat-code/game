@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Jaga Puasamu: Legend Edition - Mr.AG CodeError</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Library jsPDF untuk Sertifikat -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;700;800&family=Orbitron:wght@400;700&display=swap');
+        
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            touch-action: none; 
+            overflow: hidden; 
+            background-color: #020617; 
+            color: white; 
+        }
+        
+        .moba-font { font-family: 'Orbitron', sans-serif; }
+        
+        #gameCanvas { 
+            background: #000; 
+            box-shadow: inset 0 0 100px rgba(0,0,0,0.8); 
+            width: 100%; 
+            height: 100%; 
+        }
+        
+        .modal { 
+            display: none; 
+            position: fixed; 
+            inset: 0; 
+            background: rgba(0, 0, 0, 0.98); 
+            backdrop-filter: blur(20px); 
+            z-index: 50; 
+            align-items: center; 
+            justify-content: center; 
+        }
+        
+        .active-modal { display: flex; }
+        
+        input { 
+            background: rgba(255, 255, 255, 0.1) !important; 
+            color: #fff !important; 
+            border: 1px solid rgba(245, 158, 11, 0.3) !important; 
+            text-align: center; 
+            outline: none;
+            text-transform: uppercase;
+        }
+        
+        input:focus { border-color: #fbbf24 !important; background: rgba(255, 255, 255, 0.15) !important; }
+
+        .hp-bar { width: 100px; height: 8px; background: #334155; border-radius: 4px; overflow: hidden; }
+        .hp-fill { height: 100%; background: #ef4444; transition: width 0.3s; }
+        
+        #msg-box { 
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%); 
+            background: #ef4444; color: white; padding: 12px 24px; 
+            border-radius: 12px; font-weight: bold; z-index: 100; 
+            display: none; text-transform: uppercase; letter-spacing: 1px;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4);
+        }
+
+        .quiz-option {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 1rem; border-radius: 1rem; text-align: left;
+            width: 100%; font-weight: bold; transition: all 0.2s;
+        }
+        .quiz-option:hover { background: rgba(245, 158, 11, 0.2); border-color: #f59e0b; }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen">
+
+    <div id="msg-box"></div>
+
+    <!-- UI Overlay Top -->
+    <div id="ui-container" class="absolute top-0 left-0 right-0 p-4 flex justify-between items-start z-10 hidden pointer-events-none">
+        <div class="flex flex-col gap-2">
+            <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-700 pointer-events-auto shadow-lg">
+                <p id="player-tag" class="text-[10px] moba-font text-amber-500 uppercase truncate max-w-[100px]">HERO</p>
+                <div class="hp-bar mt-1"><div id="hp-fill" class="hp-fill" style="width: 100%;"></div></div>
+            </div>
+            <div class="bg-slate-900/90 p-2 rounded-lg border border-slate-700 text-center shadow-lg">
+                <p class="text-[8px] text-slate-500 font-bold uppercase tracking-widest">Sisa Waktu</p>
+                <p id="timer-display" class="text-sm font-mono text-red-400 font-bold">02:00</p>
+            </div>
+        </div>
+        
+        <div class="text-center">
+            <p id="level-display" class="moba-font text-xs font-bold text-white bg-amber-600 px-5 py-1.5 rounded-full shadow-lg border border-amber-400 uppercase">LEVEL 1</p>
+            <p id="level-type" class="text-[8px] mt-1 text-slate-400 uppercase font-bold tracking-[0.2em]">Game Mode</p>
+        </div>
+
+        <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-700 text-right shadow-lg">
+            <p class="text-[8px] uppercase font-bold text-slate-500">Pahala</p>
+            <p id="score-display" class="text-lg font-black text-amber-400 moba-font">0</p>
+            <div class="flex flex-col items-end">
+                <p class="text-[7px] text-amber-500/80 font-bold uppercase tracking-tighter">Target: 500</p>
+                <div class="w-16 h-1 bg-slate-800 rounded-full mt-0.5 overflow-hidden">
+                    <div id="score-progress" class="h-full bg-amber-400" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Game Viewport -->
+    <div class="relative w-full max-w-4xl aspect-[9/16] md:aspect-video bg-black overflow-hidden md:rounded-3xl border-0 md:border-4 border-slate-800 shadow-2xl">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- Game Controls -->
+        <div id="controls" class="absolute bottom-8 left-0 right-0 flex justify-between px-8 items-end hidden">
+            <div id="joystick-zone" class="w-28 h-28 rounded-full border-2 border-slate-700 bg-slate-900/50 flex items-center justify-center relative backdrop-blur-sm">
+                <div id="joystick-handle" class="w-12 h-12 bg-amber-500 rounded-full shadow-[0_0_20px_rgba(245,158,11,0.5)]"></div>
+            </div>
+            <button onclick="handleAction()" id="action-btn" class="w-20 h-20 bg-amber-500 rounded-full border-4 border-amber-300 text-3xl shadow-xl active:scale-90 transition-transform flex items-center justify-center">🔥</button>
+        </div>
+    </div>
+
+    <div class="mt-4 text-[10px] moba-font tracking-[0.3em] text-slate-600 uppercase">Developed by Mr. Agung</div>
+
+    <!-- LOGIN MODAL -->
+    <div id="login-modal" class="modal active-modal">
+        <div class="bg-slate-900 p-10 rounded-[2.5rem] border-2 border-amber-500/30 max-w-sm w-full mx-4 text-center shadow-2xl">
+            <div class="text-6xl mb-4 text-amber-400">🌙</div>
+            <h2 class="text-3xl font-black text-white moba-font mb-6 tracking-tighter uppercase leading-none">Jaga Puasamu</h2>
+            <div class="space-y-4">
+                <input type="text" id="player-name" placeholder="NAMA LENGKAP" class="w-full p-4 rounded-2xl moba-font text-xs">
+                <input type="text" id="player-class" placeholder="KELAS" class="w-full p-4 rounded-2xl moba-font text-xs">
+                <input type="text" id="player-school" placeholder="NAMA SEKOLAH" class="w-full p-4 rounded-2xl moba-font text-xs">
+                <button id="login-btn" onclick="handleLogin()" class="w-full py-5 bg-gradient-to-r from-amber-600 to-amber-400 text-slate-950 font-black rounded-2xl moba-font uppercase tracking-widest active:scale-95 transition-all shadow-lg shadow-amber-900/20">MULAI MISI</button>
+            </div>
+            <p id="auth-status" class="text-[9px] text-slate-500 mt-6 uppercase font-bold italic">Mempersiapkan Land of Fasting...</p>
+        </div>
+    </div>
+
+    <!-- QUIZ MODAL -->
+    <div id="quiz-modal" class="modal">
+        <div class="bg-slate-900 p-8 rounded-[2rem] border-2 border-amber-500 max-w-md w-full mx-4 shadow-2xl">
+            <div class="text-center mb-6">
+                <p id="quiz-step" class="text-amber-500 text-[10px] font-bold uppercase mb-2 tracking-widest">Ujian Iman</p>
+                <h3 id="quiz-question" class="text-white text-lg font-bold leading-tight italic">...</h3>
+            </div>
+            <div id="quiz-options" class="space-y-3"></div>
+        </div>
+    </div>
+
+    <!-- RESULT MODAL -->
+    <div id="result-modal" class="modal">
+        <div class="bg-slate-900 p-10 rounded-[2.5rem] border-2 border-slate-700 max-sm w-full mx-4 text-center shadow-2xl">
+            <div id="result-icon" class="text-7xl mb-4">🏆</div>
+            <h2 id="result-title" class="text-2xl font-black text-white moba-font mb-2 uppercase">VICTORY</h2>
+            <p id="result-desc" class="text-slate-400 text-sm mb-8 leading-relaxed"></p>
+            <div id="certificate-area" class="hidden mb-6">
+                <button onclick="downloadCertificate()" class="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg transition-all active:scale-95">📜 DOWNLOAD SERTIFIKAT</button>
+            </div>
+            <div id="save-status" class="text-[8px] text-slate-500 mb-4 font-mono uppercase tracking-widest"></div>
+            <button onclick="location.reload()" class="w-full py-4 bg-amber-500 text-slate-900 font-bold rounded-xl uppercase tracking-widest hover:bg-amber-400 shadow-lg active:scale-95 transition-all">KEMBALI KE AWAL</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- KONFIGURASI DATABASE ---
+        const GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbw6INVFVxJrK3LjtjP3GgeHxzaNhW96DmBYUWQG13k0JBlnSpsP09Phr5gyE5I83WXI/exec"; 
+        
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'jaga-puasamu-v3';
+        let user = null, isAuthReady = false;
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let gameState = 'LOGIN', score = 0, currentLevel = 1, hp = 100, levelTimer = 120;
+        let playerName = "", playerClass = "", playerSchool = "";
+        let entities = [], projectiles = [], platforms = [];
+        let animationId, lastTime = 0, spawnTimer = 0;
+
+        const player = { x: 0, y: 0, w: 60, h: 60, targetX: 0, targetY: 0, vx: 0, vy: 0, grounded: false, emoji: "👦" };
+
+        const levelData = {
+            1: { name: "SHOOTER", type: "Level 1: Tembak-Tembakan", action: "🔥", goal: 500, bg: "#020617" },
+            2: { name: "SNAKE BOARD", type: "Level 2: Ular Tangga", action: "🎲", goal: 500, bg: "#064e3b" },
+            3: { name: "CATCHER", type: "Level 3: Tangkap Bola", action: "✋", goal: 500, bg: "#1e3a8a" },
+            4: { name: "RACING", type: "Level 4: Balap Mobil", action: "🏎️", goal: 500, bg: "#451a03" },
+            5: { name: "PLATFORMER", type: "Level 5: Mario Bros", action: "🦘", goal: 500, bg: "#312e81" }
+        };
+
+        const quizzes = {
+            1: [{ q: "Puasa berarti menahan diri dari...", a: ["Tidur", "Makan & minum saja", "Makan, minum, dan hal membatalkan dari fajar ke maghrib"], c: 2 }],
+            2: [{ q: "Apa arti Qadha dalam puasa?", a: ["Mengganti puasa di hari lain", "Memberi makan orang miskin", "Makan sebelum subuh"], c: 0 }],
+            3: [{ q: "Lupa makan saat puasa membatalkan puasa.", a: ["Benar", "Salah"], c: 1 }],
+            4: [{ q: "Dina sakit parah dan dokter menyarankan tidak puasa. Sebaiknya...", a: ["Tetap puasa", "Tidak puasa dan mengganti di hari lain", "Tidak perlu mengganti"], c: 1 }],
+            5: [{ q: "Esensi puasa yang paling relevan di era modern adalah...", a: ["Istirahat total", "Melatih kontrol diri terhadap distraksi", "Menghindari aktivitas sosial"], c: 1 }]
+        };
+
+        // AUTH INITIALIZATION (Rule 3)
+        const initAuth = async () => {
+            const statusEl = document.getElementById('auth-status');
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                statusEl.innerText = "Sistem Siap!";
+                statusEl.classList.add('text-green-400');
+            } catch (err) {
+                statusEl.innerText = "Koneksi Bermasalah!";
+            }
+        };
+
+        onAuthStateChanged(auth, u => { user = u; if(u) isAuthReady = true; });
+        initAuth();
+
+        window.showMessage = (txt) => {
+            const box = document.getElementById('msg-box');
+            box.innerText = txt; box.style.display = 'block';
+            setTimeout(() => box.style.display = 'none', 2000);
+        };
+
+        window.handleLogin = () => {
+            if(!isAuthReady) return alert("Sabar bos, server lagi sinkronisasi...");
+            playerName = document.getElementById('player-name').value.trim();
+            playerClass = document.getElementById('player-class').value.trim();
+            playerSchool = document.getElementById('player-school').value.trim();
+            if(!playerName || !playerClass || !playerSchool) return alert("Lengkapi data lo dulu!");
+            
+            document.getElementById('login-modal').classList.remove('active-modal');
+            document.getElementById('ui-container').classList.remove('hidden');
+            document.getElementById('controls').classList.remove('hidden');
+            document.getElementById('player-tag').innerText = playerName;
+            initLevel(1);
+        };
+
+        function initLevel(lvl) {
+            currentLevel = lvl; score = 0; hp = 100; levelTimer = 120;
+            entities = []; projectiles = []; platforms = [];
+            gameState = 'PLAYING';
+            lastTime = performance.now();
+            
+            const l = levelData[lvl];
+            document.getElementById('level-display').innerText = `LEVEL ${lvl}`;
+            document.getElementById('level-type').innerText = l.type;
+            document.getElementById('action-btn').innerText = l.action;
+            updateHUD();
+
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+            
+            player.x = canvas.width / 2;
+            player.y = (lvl === 5) ? canvas.height - 100 : canvas.height - 120;
+            player.targetX = player.x; player.vx = 0; player.vy = 0;
+
+            if(lvl === 5) {
+                platforms.push({ x: 0, y: canvas.height - 40, w: canvas.width, h: 40 }); // Ground
+                for(let i=0; i<4; i++) platforms.push({ x: 50 + (i * 200), y: canvas.height - 120 - (i * 80), w: 150, h: 20 });
+            }
+
+            if(animationId) cancelAnimationFrame(animationId);
+            requestAnimationFrame(gameLoop);
+        }
+
+        function gameLoop(time) {
+            if(gameState !== 'PLAYING') return;
+            const dt = (time - lastTime) / 1000;
+            lastTime = time;
+
+            levelTimer -= dt;
+            if(levelTimer <= 0) {
+                levelTimer = 0;
+                document.getElementById('timer-display').innerText = "00:00";
+                if(score < 500) failGame(`Waktu habis! Skor lo cuma ${score}, target 500.`);
+                else startQuiz();
+                return;
+            }
+            document.getElementById('timer-display').innerText = formatTime(levelTimer);
+
+            ctx.fillStyle = levelData[currentLevel].bg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            switch(currentLevel) {
+                case 1: updateShooter(dt); break;
+                case 2: updateSnakeBoard(dt); break;
+                case 3: updateCatcher(dt); break;
+                case 4: updateRacing(dt); break;
+                case 5: updatePlatformer(dt); break;
+            }
+
+            drawPlayer();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function updateHUD() {
+            document.getElementById('score-display').innerText = score;
+            document.getElementById('hp-fill').style.width = hp + "%";
+            document.getElementById('score-progress').style.width = Math.min(100, (score/500)*100) + "%";
+        }
+
+        // --- LEVEL LOGICS ---
+
+        function updateShooter(dt) {
+            spawnTimer += dt * 60;
+            if(spawnTimer > 45) { entities.push({ x: Math.random()*(canvas.width-40), y: -50, spd: 3, e: "🍩" }); spawnTimer = 0; }
+            projectiles.forEach((p, i) => {
+                p.y -= 500 * dt;
+                ctx.font = "20px Arial"; ctx.fillText("🏹", p.x, p.y);
+                entities.forEach((e, ei) => {
+                    if(Math.hypot(p.x-e.x, p.y-e.y) < 35) { entities.splice(ei, 1); projectiles.splice(i, 1); score += 25; updateHUD(); }
+                });
+            });
+            entities.forEach((e, i) => {
+                e.y += e.spd * 60 * dt;
+                ctx.font = "35px Arial"; ctx.fillText(e.e, e.x, e.y);
+                if(e.y > canvas.height) { entities.splice(i, 1); hp -= 10; updateHUD(); if(hp<=0) failGame("Iman lo goyah!"); }
+            });
+            player.x += (player.targetX - player.x) * 0.15;
+        }
+
+        function updateSnakeBoard(dt) {
+            spawnTimer += dt * 60;
+            if(spawnTimer > 55) { entities.push({ x: Math.floor(Math.random()*5) * (canvas.width/5) + (canvas.width/10), y: -50, spd: 3.5, e: "🐍" }); spawnTimer = 0; }
+            entities.forEach((e, i) => {
+                e.y += e.spd * 60 * dt;
+                ctx.font = "35px Arial"; ctx.fillText(e.e, e.x, e.y);
+                if(Math.hypot(e.x-player.x, e.y-player.y) < 45) { entities.splice(i, 1); hp -= 20; updateHUD(); if(hp<=0) failGame("Kena ular!"); }
+                if(e.y > canvas.height) { entities.splice(i, 1); score += 20; updateHUD(); }
+            });
+            player.x += (player.targetX - player.x) * 0.15;
+        }
+
+        function updateCatcher(dt) {
+            spawnTimer += dt * 60;
+            if(spawnTimer > 35) {
+                const isGood = Math.random() > 0.4;
+                entities.push({ x: Math.random()*canvas.width, y: -50, spd: 4.5, e: isGood ? "🌙" : "🍔", good: isGood });
+                spawnTimer = 0;
+            }
+            entities.forEach((e, i) => {
+                e.y += e.spd * 60 * dt;
+                ctx.font = "35px Arial"; ctx.fillText(e.e, e.x, e.y);
+                if(Math.hypot(e.x-player.x, e.y-player.y) < 50) {
+                    if(e.good) score += 50; else hp -= 15;
+                    entities.splice(i, 1); updateHUD();
+                }
+                if(e.y > canvas.height) entities.splice(i, 1);
+            });
+            player.x += (player.targetX - player.x) * 0.15;
+        }
+
+        function updateRacing(dt) {
+            ctx.fillStyle = "#334155"; ctx.fillRect(canvas.width*0.2, 0, canvas.width*0.6, canvas.height);
+            spawnTimer += dt * 60;
+            if(spawnTimer > 25) { entities.push({ x: canvas.width*0.25 + Math.random()*(canvas.width*0.5), y: -100, spd: 8, e: "🚚" }); spawnTimer = 0; }
+            entities.forEach((e, i) => {
+                e.y += e.spd * 60 * dt;
+                ctx.font = "45px Arial"; ctx.fillText(e.e, e.x, e.y);
+                if(Math.hypot(e.x-player.x, e.y-player.y) < 55) { entities.splice(i, 1); hp -= 25; updateHUD(); if(hp<=0) failGame("Tabrakan mobil!"); }
+                if(e.y > canvas.height) { entities.splice(i, 1); score += 30; updateHUD(); }
+            });
+            player.x += (player.targetX - player.x) * 0.15;
+        }
+
+        function updatePlatformer(dt) {
+            player.vy += 45 * dt; player.y += player.vy; player.x += player.vx;
+            if(player.x < 30) player.x = 30; if(player.x > canvas.width - 30) player.x = canvas.width - 30;
+            platforms.forEach(p => {
+                ctx.fillStyle = "#fbbf24"; ctx.fillRect(p.x, p.y, p.w, p.h);
+                if(player.vy > 0 && player.x + 20 > p.x && player.x - 20 < p.x + p.w && player.y + 30 > p.y && player.y + 30 < p.y + p.h + 5) {
+                    player.y = p.y - 30; player.vy = 0; player.grounded = true;
+                }
+            });
+            if(player.y > canvas.height) { player.y = 0; hp -= 20; updateHUD(); if(hp<=0) failGame("Jatuh ke jurang!"); }
+            spawnTimer += dt * 60;
+            if(spawnTimer > 55) { entities.push({ x: canvas.width, y: Math.random()*(canvas.height-100), spd: -4, e: "👿" }); spawnTimer = 0; }
+            entities.forEach((e, i) => {
+                e.x += e.spd * 60 * dt;
+                ctx.font = "35px Arial"; ctx.fillText(e.e, e.x, e.y);
+                if(Math.hypot(e.x-player.x, e.y-player.y) < 50) { entities.splice(i, 1); hp -= 30; updateHUD(); if(hp<=0) failGame("Kena godaan!"); }
+                if(e.x < -50) { entities.splice(i, 1); score += 40; updateHUD(); }
+            });
+        }
+
+        function drawPlayer() {
+            ctx.font = "50px Arial"; ctx.textAlign = "center"; ctx.fillText(player.emoji, player.x, player.y);
+        }
+
+        window.handleAction = () => {
+            if(gameState !== 'PLAYING') return;
+            if(currentLevel === 1) projectiles.push({ x: player.x, y: player.y });
+            if(currentLevel === 5 && player.grounded) { player.vy = -18; player.grounded = false; }
+        };
+
+        function startQuiz() {
+            gameState = 'QUIZ';
+            const list = quizzes[currentLevel];
+            const q = list[0];
+            document.getElementById('quiz-question').innerText = q.q;
+            const container = document.getElementById('quiz-options');
+            container.innerHTML = "";
+            q.a.forEach((opt, i) => {
+                const btn = document.createElement('button');
+                btn.className = "quiz-option";
+                btn.innerText = opt;
+                btn.onclick = () => {
+                    if(i === q.c) {
+                        document.getElementById('quiz-modal').classList.remove('active-modal');
+                        if(currentLevel < 5) initLevel(currentLevel + 1);
+                        else showFinalResult();
+                    } else showMessage("SALAH BOS! PIKIR LAGI!");
+                };
+                container.appendChild(btn);
+            });
+            document.getElementById('quiz-modal').classList.add('active-modal');
+        }
+
+        async function showFinalResult() {
+            gameState = 'RESULT';
+            const modal = document.getElementById('result-modal');
+            document.getElementById('result-title').innerText = "VICTORY";
+            document.getElementById('result-desc').innerText = `MASYA ALLAH ${playerName}! Kamu Legenda Penyelamat Puasa di 5 Universe!`;
+            document.getElementById('certificate-area').classList.remove('hidden');
+            modal.classList.add('active-modal');
+            saveData(true);
+        }
+
+        function failGame(msg) {
+            gameState = 'GAMEOVER';
+            const modal = document.getElementById('result-modal');
+            document.getElementById('result-icon').innerText = "💀";
+            document.getElementById('result-title').innerText = "GAME OVER";
+            document.getElementById('result-desc').innerText = msg;
+            modal.classList.add('active-modal');
+            saveData(false);
+        }
+
+        async function saveData(win) {
+            if(!user) return;
+            const statusEl = document.getElementById('save-status');
+            statusEl.innerText = "⏳ Sinkronisasi data...";
+            const payload = { 
+                nama: playerName, kelas: playerClass, sekolah: playerSchool, 
+                skor: score, level: currentLevel, hasil: win ? "LULUS" : "GAGAL", 
+                waktu: new Date().toLocaleString() 
+            };
+            try {
+                // Rule 1: /artifacts/{appId}/public/data/moba_scores
+                const docId = `${user.uid}_${Date.now()}`;
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'moba_scores', docId), payload);
+                if(GOOGLE_SHEET_URL) fetch(GOOGLE_SHEET_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) });
+                statusEl.innerText = "✅ Amal Tercatat!";
+            } catch(e) { statusEl.innerText = "❌ Gagal Sync!"; }
+        }
+
+        function formatTime(s) { const m = Math.floor(s/60); const rs = Math.floor(s%60); return `${String(m).padStart(2,'0')}:${String(rs).padStart(2,'0')}`; }
+
+        const joystick = document.getElementById('joystick-zone');
+        const handle = document.getElementById('joystick-handle');
+        joystick.addEventListener('touchmove', e => {
+            const t = e.touches[0], r = joystick.getBoundingClientRect();
+            const cx = r.left + r.width/2, cy = r.top + r.height/2;
+            const dist = Math.min(40, Math.hypot(t.clientX - cx, t.clientY - cy));
+            const angle = Math.atan2(t.clientY - cy, t.clientX - centerX);
+            handle.style.transform = `translate(${Math.cos(angle)*dist}px, ${Math.sin(angle)*dist}px)`;
+            if(currentLevel === 5) player.vx = Math.cos(angle) * 6; else player.targetX = player.x + Math.cos(angle) * 40;
+        });
+        joystick.addEventListener('touchend', () => { handle.style.transform = "translate(0,0)"; player.vx = 0; });
+
+        window.addEventListener('keydown', e => {
+            if(e.code === 'ArrowLeft') player.targetX -= 40; if(e.code === 'ArrowRight') player.targetX += 40;
+            if(e.code === 'Space') handleAction();
+        });
+
+        window.downloadCertificate = () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ orientation: 'landscape', unit: 'px', format: [600, 400] });
+            doc.setFillColor(15, 23, 42); doc.rect(0,0,600,400,'F');
+            doc.setDrawColor(245, 158, 11); doc.setLineWidth(10); doc.rect(20,20,560,360);
+            doc.setTextColor(255,255,255); doc.setFontSize(28); doc.text("SERTIFIKAT KELULUSAN IMAN", 300, 80, {align:'center'});
+            doc.setTextColor(245, 158, 11); doc.setFontSize(36); doc.text(playerName.toUpperCase(), 300, 160, {align:'center'});
+            doc.setTextColor(255,255,255); doc.setFontSize(14);
+            doc.text(`Kelas: ${playerClass} • Sekolah: ${playerSchool}`, 300, 195, {align:'center'});
+            doc.text(`Telah berhasil menamatkan 5 Universe Jaga Puasamu`, 300, 245, {align:'center'});
+            doc.setFontSize(10); doc.text(`Skor Akhir: ${score} | Tanggal: ${new Date().toLocaleDateString()}`, 300, 285, {align:'center'});
+            doc.setTextColor(100, 116, 139); doc.text("Sistem Validasi • Mr. Agung", 300, 345, {align:'center'});
+            doc.save(`Sertifikat_${playerName}.pdf`);
+        };
+    </script>
+</body>
+</html>
